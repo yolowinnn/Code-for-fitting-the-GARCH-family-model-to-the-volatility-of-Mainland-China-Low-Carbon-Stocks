@@ -1,184 +1,105 @@
-# Mixed-Frequency Investor Sentiment and Stock-Market Volatility: a GARCH-MIDAS Family Study
+# Investor sentiment and volatility in China’s low-carbon equities
 
-> 《基于 GARCH-MIDAS 族的混频投资者情绪对股市波动影响》
-> Undergraduate research project, School of Mathematics, Southwest Jiaotong University — **first author**, 2022–2023.
-> Li Jiawei, Wang Xiang, Jiang Tian-ai.
-> Code, data, empirical output and the final report are all in this repository.
+**Does social media sentiment add predictive information once a volatility model already accounts for realized variance?** This study compares eight GARCH specifications on the DT50 low-carbon equity index in mainland China. Mixed-data sampling (MIDAS) lets the model use indicators observed at different frequencies.
 
----
+[Read the paper in Chinese](Final%20Report/附件：论文《基于GARCH-MIDAS族的混频投资者情绪对股市波动影响》+.pdf) · [Run the baseline](example.py) · [Explore the eight model outputs](Data/Prediction%20Results%20Data/) · [View the figures](Empirical%20Evidence/)
 
-## What this asks
+**Jiawei Li (李嘉伟), first author** · Wang Xiang · Jiang Tian-ai  
+Undergraduate research, School of Mathematics, Southwest Jiaotong University, 2022–2023
 
-Realized volatility is measured at high frequency; investor sentiment arrives at a different, usually
-lower frequency. Most studies resolve that mismatch by aggregating one series to match the other, which
-discards information. **MIDAS (mixed-data sampling) lets the two frequencies stay where they are.**
+## Start with the baseline
 
-The question here: *once you already have realized variance in the model, does investor sentiment still
-carry incremental information about future volatility — and does it survive an honest out-of-sample test?*
-
-Asset universe: a mainland-China low-carbon equity index (DT50). Sentiment is built from social-media
-text at both instantaneous and low frequency (`NDDT_instant`, `nddt_lowf.csv`).
-
-## The model ladder
-
-The fitting scripts implement six specifications, each a strict extension of the previous one, so that any gain is attributable (the paper evaluates eight, adding two parameterised variants):
-
-| Model | Adds | File |
-|---|---|---|
-| `GARCH` | baseline | `Code/Forecasting Model Code/.../GARCH.py` |
-| `RGARCH` | realized measure in the variance equation | `RGARCH.py` |
-| `GARCH-MIDAS` | long-run component at a second frequency | `GARCH-MIDAS.py` |
-| `RGARCH-MIDAS` | realized measure **+** MIDAS long-run component | `RGARCH_MIDAS.py` |
-| `GARCH-MIDAS + RV + X` | exogenous sentiment as a MIDAS regressor | `GARCH-MIDAS+RV+X.py` |
-| **`RGARCH-MIDAS + RV + X`** | **full model — two MIDAS frequency bands + RV + sentiment** | `RGARCH-MIDAS+RV+X.py` |
-
-The full specification carries two separate MIDAS weighting windows (`period1`, `period2`), which is the
-"多混频 / multi-mixed-frequency" part: realized variance and sentiment are allowed to load on the long-run
-component over different horizons rather than being forced to share one.
-
-**The likelihoods are hand-written.** Each model implements its own log-likelihood and is fitted with
-`scipy.optimize.minimize`, with standard errors from a numerical Hessian (`statsmodels.tools.numdiff.approx_hess`)
-rather than calling a packaged GARCH routine. That was deliberate — the Realized-GARCH-MIDAS-X likelihood with
-two Beta weighting schemes is not something an off-the-shelf package exposes.
-
-## How it is evaluated
-
-In-sample fit is not the claim. The out-of-sample suite (MATLAB, `Code/Out-of-Sample Testing Code/`):
-
-- **MCS — Model Confidence Set** (`MCS_test.m`, `MCSPOSS0.m`): which models survive as statistically
-  indistinguishable from the best, rather than just ranking them
-- **Out-of-sample R²** (`Roos2222.m`, `Roos2cw.m`) against the historical-mean benchmark
-- **Clark–West test** (`Perform_CW_test.m`) for nested-model forecast comparison
-- **Pesaran–Timmermann directional test** (`directional_test_fordiff_PT.m`)
-
-Using MCS rather than a single loss ranking matters here: with six nested models and a short sample, a
-point estimate of "best" is not credible on its own.
-
-## Findings
-
-Eight specifications were compared out of sample (the repository ships six fitting scripts; two further
-variants are parameterisations of them).
-
-**Model Confidence Set**, 90% confidence, so a model survives at p > 0.1:
-
-| | HMSE (T_R / T_SQ) | HMAE (T_R / T_SQ) |
-|---|---|---|
-| GARCH | 0.215 / 0.124 | 0.194 / 0.096 |
-| RGARCH | 0.215 / 0.096 | 0.194 / 0.081 |
-| GARCH-MIDAS | 0.215 / 0.112 | 0.194 / 0.093 |
-| RGARCH-MIDAS | 0.205 / 0.088 | 0.194 / 0.076 |
-| GARCH-MIDAS-X | 0.215 / 0.236 | 0.194 / 0.125 |
-| **RGARCH-MIDAS-RV-X** | **1.000** | **1.000** |
-
-Most models survive the MCS under HMSE/HMAE, which is the honest reading: on this sample the family as a
-whole forecasts this index reasonably. What separates the full specification is that it sits at p = 1 under
-both loss functions — it is the model the others are being measured against, not merely one that survived.
-Under QLIKE, MSE and MAE the simpler models are rejected outright.
-
-**Directional accuracy** (Pesaran–Timmermann), full out-of-sample window:
-
-| Model | Success rate | PT statistic | p |
-|---|---|---|---|
-| RGARCH-MIDAS+X | 0.718 | 11.838 | 0.000 |
-| GARCH-MIDAS+RV+X | 0.720 | 11.709 | 0.000 |
-| **RGARCH-MIDAS+RV+X** | **0.750** | **13.165** | 0.000 |
-
-The two ablations are the interesting comparison: dropping either the realized measure or the intraday
-high-frequency channel costs roughly three percentage points of directional accuracy, and only the model
-carrying both reaches 0.750.
-
-**Robustness**: results hold across different forecast windows and different constructions of the realized
-measure. Full parameter estimates, in-sample diagnostics and the robustness tables are in `Final Report/`.
-
-## Reproduction status
-
-All six fitting scripts execute end to end on the pinned versions in `requirements.txt`
-(verified September 2026, Python 3.13). Data paths resolve relative to the repository, so a plain
-`git clone` is enough.
-
-Two caveats worth stating up front, both about the environment rather than the paper:
-
-- **The baseline specifications reproduce cleanly.** `GARCH` and `GARCH-MIDAS` converge to interior
-  solutions with all parameters significant — see the expected output below.
-- **Two of the richer specifications land on parameter bounds under these versions.** In
-  `GARCH-MIDAS+RV+X`, α and β settle exactly at 0.100 and 0.800, which are the edges of their feasible
-  intervals (0, 0.1) and (0.8, 1), and θ₂ at −5.0; in `RGARCH_MIDAS`, α collapses to ~6.7e-05 with a
-  standard error two orders of magnitude larger than the estimate. Those are boundary solutions, not
-  converged interior optima.
-
-The original estimation was done on Python 3.7 with the SciPy of that era, and the numbers reported in
-the paper come from that environment. SLSQP's behaviour on tightly bounded, near-integrated likelihoods
-is sensitive to the optimizer version, so this is most likely an environment difference rather than a
-disagreement with the published results — but it has not been isolated, and it is stated here rather
-than left for a reader to discover. Reproducing the paper's estimates for those two specifications
-would mean pinning the original environment or re-tuning the starting values and bounds.
-
-## Units and conventions
-
-Returns are base-10 log returns of the index close, scaled by 100:
-
-```
-rt = 100 · log₁₀(Pₜ / Pₜ₋₁)
-```
-
-This affects how levels are read, not the dynamics. The GARCH persistence parameters (α, β, α+β), the MCS
-comparison, the out-of-sample R² against the historical-mean benchmark and the Pesaran–Timmermann
-directional test are all invariant under a linear rescaling of the return series; ω and the implied
-variance level carry the factor.
-
-For reference when reading the baseline output: an implied unconditional volatility of 0.734 in model
-units is **1.69% daily, ≈26.8% annualised**, consistent with the realised volatility of the index over
-this sample.
-
-## Repository layout
-
-```
-Code/
-  Forecasting Model Code/      six GARCH-family specifications (Python)
-  Out-of-Sample Testing Code/  MCS, R²_OOS, Clark–West, PT directional (MATLAB)
-Data/
-  NDDT_instant/                high-frequency sentiment series
-  nddt_lowf.csv                low-frequency sentiment
-  s_index.csv, DT50低频.csv     index price / low-frequency series
-  Prediction Results Data/     model forecasts
-Empirical Evidence/            fitted plots — sentiment index, volatility, returns, price
-Final Report/                  final paper (PDF + DOCX) and project close-out report
-```
-
-## Reproducing
+Run these commands from the repository root in a Python environment. The [pinned packages](requirements.txt) target Python 3.13.
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 python example.py
 ```
 
-`example.py` fits the baseline GARCH(1,1) on the DT50 series and prints the parameter table with standard
-errors, AIC/HQ, and in/out-of-sample forecast MSE — about thirty seconds, no configuration. Expected output:
+[The example](example.py) fits a GARCH(1,1) model to daily DT50 returns. It uses the first 1,883 of 2,691 observations for estimation and the remaining 808 for evaluation. It prints parameter estimates, standard errors, information criteria, and mean squared errors against squared returns.
 
-```
-DT50 low-carbon index — 2691 daily observations, 1883 in sample / 808 out of sample
+The baseline measures persistence with $\alpha+\beta$. The archived example gives **0.9969**, so a volatility shock decays slowly in this fit. The full model comparison requires the additional Python scripts and MATLAB routines below.
 
+<details>
+<summary>Reference estimates, units, and reproduction notes</summary>
+
+The original project recorded this baseline output.
+
+```text
          result    stderr        stat   p_value
 mu     0.019482  0.011264    1.729545  0.041938
 omega  0.001681  0.000719    2.337060  0.009770
 alpha  0.052311  0.007405    7.063942  0.000000
 beta   0.944567  0.007154  132.028078  0.000000
-
-Persistence check: alpha + beta = 0.9969
 ```
 
-The remaining specifications are in `Code/Forecasting Model Code/`; the MIDAS variants additionally take an
-exogenous indicator series and two MIDAS window lengths. Out-of-sample tests (MCS, R²_OOS, Clark–West,
-Pesaran–Timmermann) are MATLAB and live in `Code/Out-of-Sample Testing Code/`.
+The input uses $r_t=100\log_{10}(P_t/P_{t-1})$. To express volatility in percentage points of natural-log returns, multiply by $\ln(10)$. The example’s implied volatility of 0.734 model units corresponds to about 1.69% daily, or 26.8% with square-root-of-252 annualization.
 
-## Notes and limitations
+In [GARCH.py](Code/Forecasting%20Model%20Code/Code%20for%20Six%20GARCH%20Family%20Models/GARCH.py), the printed `p_value` uses a single Student-t tail evaluated at the absolute statistic. The output labeled `HQ` uses the BIC formula.
 
-- The sentiment series is specific to one Chinese social-media source over one sample window; the result
-  should not be read as a general claim about sentiment and volatility.
-- Sample length limits how much can be asked of a six-model comparison — which is why the MCS is reported
-  rather than a single winner.
-- The final paper is in Chinese.
+The original estimates used Python 3.7. The project’s September 2026 reproduction notes record runs of all six main scripts on Python 3.13. They describe interior solutions for GARCH and GARCH-MIDAS, but report α = 0.100, β = 0.800, and θ₂ = −5.0 at the bounds for GARCH-MIDAS+RV+X. For RGARCH-MIDAS, α was close to zero (about 0.000067) with a much larger standard error. The source of these differences remains unresolved. Check starting values, bounds, and optimizer versions when comparing estimates with the paper.
 
----
+</details>
 
-*Author: Jiawei Li (李嘉伟) · [github.com/yolowinnn](https://github.com/yolowinnn)*
+## Model design
+
+The [six main Python scripts](Code/Forecasting%20Model%20Code/Code%20for%20Six%20GARCH%20Family%20Models/) implement their likelihoods directly. The baseline and full model use SciPy’s SLSQP optimizer and a numerical Hessian from statsmodels to estimate standard errors.
+
+| Model | Main input or component | Script |
+| --- | --- | --- |
+| GARCH | Lagged shocks and conditional variance | `GARCH.py` |
+| Realized GARCH | A realized measure of volatility | `RGARCH.py` |
+| GARCH-MIDAS | A long-run component built from lower-frequency data | `GARCH-MIDAS.py` |
+| Realized GARCH-MIDAS | Realized measure and long-run component | `RGARCH_MIDAS.py` |
+| GARCH-MIDAS+RV+X | Realized variance (RV) and an external indicator (X) | `GARCH-MIDAS+RV+X.py` |
+| Realized GARCH-MIDAS+RV+X | Realized measure and separate lag weights for RV and X | `RGARCH-MIDAS+RV+X.py` |
+
+The [sentiment experiment](Data/NDDT_instant/) also includes `GARCH-MIDAS+X.py` and `RGARCH-MIDAS+X.py`. In the full specification, `period1` and `period2` control the two lag windows. Both default to 12, with independent weighting parameters.
+
+**Choose the input series deliberately.** The [main full-model script](Code/Forecasting%20Model%20Code/Code%20for%20Six%20GARCH%20Family%20Models/RGARCH-MIDAS+RV+X.py) defaults to `EPU.csv`. The [sentiment version](Data/NDDT_instant/RGARCH-MIDAS+RV+X.py) reads `nddt_lowf.csv` and the `sentiment_index` column of `s_index.csv` relative to its working directory. Run that version from `Data/NDDT_instant/` in a working copy because it writes to the archived output paths.
+
+## Forecast evaluation
+
+The [MATLAB routines](Code/Out-of-Sample%20Testing%20Code/) compare forecast errors and the direction of changes in volatility. The scripts expect inputs in the MATLAB workspace.
+
+- `MCS_test.m` takes actual values in `a` and forecast columns in `b`. The Model Confidence Set (MCS) compares models under QLIKE, MSE, MAE, HMSE, and HMAE.
+- `Roos2cw.m` takes a matrix named `data` with actual values first, the benchmark second, then competing forecasts. It computes out-of-sample R² and a Clark–West adjustment. The study uses a historical-mean benchmark.
+- `directional_test_fordiff_PT.m` implements the Pesaran–Timmermann test for directional accuracy. The source credits Yaojie Zhang.
+
+**Timing matters for interpretation.** The full-model scripts use the current period’s squared residual, `res[t]`, when computing `variance[t]`. A forecast made before that return is observed cannot use it. Check the timing of the returns and indicators before treating the archived comparisons as one-step-ahead forecasts.
+
+<details>
+<summary>Results reported in the original project notes</summary>
+
+The original notes list the following directional results for changes in volatility. The two comparison models each omit one component present in the full model.
+
+| Specification | Directional accuracy | PT statistic | Reported p-value |
+| --- | ---: | ---: | ---: |
+| RGARCH-MIDAS+X | 71.8% | 11.838 | <0.001 |
+| GARCH-MIDAS+RV+X | 72.0% | 11.709 | <0.001 |
+| RGARCH-MIDAS+RV+X | 75.0% | 13.165 | <0.001 |
+
+The original MCS excerpt lists six of the eight specifications. Each pair gives the reported range and squared-statistic p-values. The notes give a single value for the last row.
+
+| Specification | HMSE | HMAE |
+| --- | ---: | ---: |
+| GARCH | 0.215 / 0.124 | 0.194 / 0.096 |
+| RGARCH | 0.215 / 0.096 | 0.194 / 0.081 |
+| GARCH-MIDAS | 0.215 / 0.112 | 0.194 / 0.093 |
+| RGARCH-MIDAS | 0.205 / 0.088 | 0.194 / 0.076 |
+| GARCH-MIDAS+X | 0.215 / 0.236 | 0.194 / 0.125 |
+| RGARCH-MIDAS+RV+X | 1.000 | 1.000 |
+
+At the study’s 10% cutoff, several models remain in the confidence set. An MCS p-value of 1 alone cannot establish that one model outperforms all others. The [archived workbooks](Empirical%20Evidence/Out-of-Sample%20Testing/) cover a four-model comparison. The tables above preserve the separate figures recorded in the original README.
+
+The [final report and supporting materials](Final%20Report/) cover parameter estimates, alternative forecast windows, and realized measures. The study focuses on a single index, a single sentiment source, and a limited sample period.
+
+</details>
+
+## 中文摘要
+
+《基于 GARCH-MIDAS 族的混频投资者情绪对股市波动影响》以中国内地低碳指数 DT50 为对象，研究在模型已纳入已实现方差后，社交媒体情绪能否为波动率预测提供额外信息。项目比较八种模型，使用 Python 估计参数，用 MATLAB 分析预测误差和波动率变化方向。
+
+可先运行根目录下的 `example.py` 查看基准模型。复核情绪指标时，请使用 `Data/NDDT_instant/` 中的版本，并核对各期数据在预测时点是否已经可用。上方折叠表格保留了原项目记录的结果，适用范围限于该样本。
+
+[数据与指标说明](Data/Stock%20Price%20and%20Indicator%20Data/) · [结题材料](Final%20Report/) · [项目记录](Photos%20of%20the%20Project%20Execution%20Process/) · [@yolowinnn](https://github.com/yolowinnn)
